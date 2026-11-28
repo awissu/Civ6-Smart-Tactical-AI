@@ -57,24 +57,20 @@ INSERT OR IGNORE INTO Strategy_Priorities (StrategyType, ListType) VALUES
 -- ===========================================================================
 -- 2. МОРСКОЕ ПРЕВОСХОДСТВО, ОБСТРЕЛ ПОБЕРЕЖЬЯ, ОБОРОНА ГОРОДОВ И АВИАНОСЦЫ
 -- ===========================================================================
--- Удаляем из списка приоритетных целей для найма авианосцев ИИ (ИИ не способен базировать авиацию на палубу)
---('DefaultMilitaryUnits', 'UNIT_AIRCRAFT_CARRIER', 0, 999);
-
+/*
+Удаляем из списка приоритетных целей для найма авианосцев ИИ (ИИ не способен базировать авиацию на палубу)
+INSERT OR REPLACE INTO AiFavoredItems (ListType, Item, Favored, Value) VALUES 
+('DefaultMilitaryUnits', 'UNIT_AIRCRAFT_CARRIER', 0, 999);
+*/
 -- ===========================================================================
 -- 2.1 ШТУЧНЫЕ АВИАНОСЦЫ (БЕЗ СПАМА И БЕЗ БЛОКИРОВКИ ШТУРМОВЫХ ОТРЯДОВ)
 -- ===========================================================================
--- Мирные державы не стремятся строить авианосцы (-80), завоеватели строят штучно (+35),
--- а прогрессивное удорожание (+400 за копию) не даёт плодить по 4-5 пустых авианосцев
-INSERT OR REPLACE INTO AiFavoredItems (ListType, Item, Value) VALUES 
-('DefaultMilitaryUnits',        'UNIT_AIRCRAFT_CARRIER',         -80);
+-- 2.1.1 Блокируем мирным державам строить авианосцы, завоеватели должны строть штучно
+INSERT OR REPLACE INTO AiFavoredItems (ListType, Item, Favored, Value) VALUES 
+('DefaultMilitaryUnits',        'UNIT_AIRCRAFT_CARRIER', 0, 999);
 
 INSERT OR REPLACE INTO AiFavoredItems (ListType, Item, Favored, Value) VALUES 
-('MilitaryVictoryUnits', 'UNIT_AIRCRAFT_CARRIER', 1, 35);
-
-UPDATE Units 
-SET CostProgressionModel  = 'COST_PROGRESSION_PREVIOUS_COPIES',
-    CostProgressionParam1 = 400
-WHERE UnitType = 'UNIT_AIRCRAFT_CARRIER';
+('MilitaryVictoryUnits', 'UNIT_AIRCRAFT_CARRIER', 0, 1034);
 
 -- Персональный тег для авианосца, чтобы запретить ему занимать боевые слоты в штурмовых отрядах
 INSERT OR IGNORE INTO UnitAiTypes (AiType) VALUES ('UNITTYPE_AIRCRAFT_CARRIER');
@@ -90,7 +86,7 @@ INSERT INTO OpTeamRequirements (TeamName, AiType, MinNumber, MaxNumber, MinPerce
 ('City Naval Attack Force',  'UNITTYPE_AIRCRAFT_CARRIER', 0, 0, 0.0, 0.0),
 ('Naval Superiority Force',  'UNITTYPE_AIRCRAFT_CARRIER', 0, 1, 0.0, 1.0);
 
--- 2.1.1 Приоритеты найма боевых кораблей
+-- 2.1.2 Приоритеты найма боевых кораблей
 INSERT OR REPLACE INTO AiFavoredItems (ListType, Item, Value) VALUES 
 ('DefaultMilitaryPseudoYields', 'PSEUDOYIELD_UNIT_NAVAL_COMBAT', 30),
 ('DefaultMilitaryUnits',        'UNIT_MISSILE_CRUISER',          25),
