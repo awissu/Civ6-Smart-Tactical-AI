@@ -67,7 +67,7 @@ INSERT OR REPLACE INTO AiFavoredItems (ListType, Item, Favored, Value) VALUES
 -- ===========================================================================
 -- 2.1.1 Блокируем мирным державам строить авианосцы, завоеватели должны строть штучно
 INSERT OR REPLACE INTO AiFavoredItems (ListType, Item, Favored, Value) VALUES 
-('DefaultMilitaryUnits',        'UNIT_AIRCRAFT_CARRIER', 0, 999);
+('DefaultMilitaryUnits',        'UNIT_AIRCRAFT_CARRIER', 0, -999);
 
 INSERT OR REPLACE INTO AiFavoredItems (ListType, Item, Favored, Value) VALUES 
 ('MilitaryVictoryUnits', 'UNIT_AIRCRAFT_CARRIER', 0, 1034);
