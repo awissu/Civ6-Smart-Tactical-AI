@@ -7,7 +7,14 @@ UPDATE GlobalParameters SET Value = 20 WHERE Name = 'LOYALTY_PER_TURN_FROM_NEARB
 
 -- 1.2 БАЗОВЫЙ БОЕВОЙ ПРИОРИТЕТ И УМЕРЕННАЯ АВИАЦИЯ ДЛЯ ВСЕХ НАЦИЙ (База: 3.0 и 1.0)
 UPDATE PseudoYields SET DefaultValue = 2.8  WHERE PseudoYieldType = 'PSEUDOYIELD_UNIT_AIR_COMBAT';    
-UPDATE PseudoYields SET DefaultValue = 1.38 WHERE PseudoYieldType = 'PSEUDOYIELD_UNIT_COMBAT';        
+UPDATE PseudoYields SET DefaultValue = 1.38 WHERE PseudoYieldType = 'PSEUDOYIELD_UNIT_COMBAT';  
+
+-- 1.2.1 Учёт зоны контроля (ZoC) при построении линии фронта и обходах (база 0.1)
+UPDATE GlobalParameters SET Value = 0.35 WHERE Name = 'AI_ZONE_OF_CONTROL_DISCOUNT';      
+
+-- 1.2.2 Поднимаем базовую привлекательность клеток со стратегическими ресурсами 
+-- (база: 0, роскошь (LUXURY_RESOURCE_FERTILITY) 5, бонусный (BONUS_RESOURCE_FERTILITY) 0)
+UPDATE GlobalParameters SET Value = 2 WHERE Name = 'STRATEGIC_RESOURCE_FERTILITY';
 
 -- 1.3 РЕЛИГИОЗНЫЙ РЕБАЛАНС ДЛЯ УМЕНЬШЕНИЯ СПАМА ВЕРОЙ (База: 0.5)
 UPDATE PseudoYields SET DefaultValue = 0.3 WHERE PseudoYieldType = 'PSEUDOYIELD_GPP_PROPHET';
@@ -32,7 +39,7 @@ UPDATE TreeData     SET DefaultData  = '6' WHERE TreeName = 'Build City Improvem
 UPDATE PseudoYields SET DefaultValue = 1.5 WHERE PseudoYieldType = 'PSEUDOYIELD_CLEAR_BANDIT_CAMPS';
 
 -- 1.9 БАЗОВЫЙ ПРИОРИТЕТ ТОРГОВЫХ ПУТЕЙ (База: 1.0)
-UPDATE PseudoYields SET DefaultValue = 2.2 WHERE PseudoYieldType = 'PSEUDOYIELD_UNIT_TRADE';
+UPDATE PseudoYields SET DefaultValue = 1.8 WHERE PseudoYieldType = 'PSEUDOYIELD_UNIT_TRADE';
 
 -- ===========================================================================
 -- 2. РЕГИСТРАЦИЯ ЧИСТЫХ ОДНОСИСТЕМНЫХ СПИСКОВ
@@ -74,7 +81,7 @@ INSERT OR IGNORE INTO AiListTypes (ListType) VALUES
 ('DefaultMilitaryUnits'), ('DefaultMilitaryDistricts'), ('DefaultMilitaryProjects'),
 ('DefaultMilitaryOpTypes'),
 ('MilitaryVictoryDistricts'), ('MilitaryVictoryProjects'), ('MilitaryVictoryTactics'), ('MilitaryVictoryDiplomatic'), ('MilitaryVictorySettle'),
-('MilitaryVictoryClasses'),
+('MilitaryVictoryClasses'), ('MilitaryVictorySavings'),
 ('ScientificUnits'), ('ScientificProjects'), ('ScientificTactics'), ('ScientificOpTypes'),
 ('CulturalUnits'), ('CulturalProjects'), ('CulturalTactics'), ('CulturalOpTypes'),
 ('ReligiousUnits'), ('ReligiousDistricts'), ('ReligiousProjects'), ('ReligiousTactics'), ('ReligiousOpTypes'),
@@ -136,9 +143,10 @@ FROM (
     SELECT 'CulturalTactics',                       'Tactics'                        UNION ALL
     SELECT 'ReligiousTactics',                      'Tactics'                        UNION ALL
 
-    -- Деревья триггеров, дипломатия и расселение
+    -- Деревья триггеров, дипломатия, расселение и сбережения
     SELECT 'MilitaryVictoryDiplomatic',             'DiplomaticActions'              UNION ALL
     SELECT 'MilitaryVictorySettle',                 'PlotEvaluations'                UNION ALL
+    SELECT 'MilitaryVictorySavings',                'SavingTypes'                    UNION ALL
 
     -- Совместимость с Real Strategy
     SELECT 'RSTDefenseUnitBuilds',                  'UnitPromotionClasses'           UNION ALL
@@ -171,6 +179,7 @@ INSERT OR IGNORE INTO Strategy_Priorities (StrategyType, ListType) VALUES
 ('VICTORY_STRATEGY_MILITARY_VICTORY',  'MilitaryVictoryDiplomatic'),
 ('VICTORY_STRATEGY_MILITARY_VICTORY',  'MilitaryVictorySettle'),
 ('VICTORY_STRATEGY_MILITARY_VICTORY',  'MilitaryVictoryClasses'),
+('VICTORY_STRATEGY_MILITARY_VICTORY',  'MilitaryVictorySavings'),
 ('VICTORY_STRATEGY_SCIENCE_VICTORY',   'ScientificUnits'),
 ('VICTORY_STRATEGY_SCIENCE_VICTORY',   'ScientificProjects'),
 ('VICTORY_STRATEGY_SCIENCE_VICTORY',   'ScientificTactics'),
@@ -202,13 +211,13 @@ INSERT OR IGNORE INTO Strategy_Priorities (StrategyType, ListType) VALUES
 -- Усиливаем базовую ценность золота и резервный фонд в казне на содержание армии
 -- SAVING_SLUSH_FUND: неприкосновенный запас (по умолчанию 3), YIELD_GOLD по умолчанию 20
 UPDATE AiFavoredItems SET Value = 35 WHERE ListType = 'DefaultYieldBias' AND Item = 'YIELD_GOLD';
-UPDATE AiFavoredItems SET Value = 6  WHERE ListType = 'DefaultSavings'   AND Item = 'SAVING_SLUSH_FUND';
+UPDATE AiFavoredItems SET Value = 4  WHERE ListType = 'DefaultSavings'   AND Item = 'SAVING_SLUSH_FUND';
 
 -- Экстренная реакция на падение дохода золота по эпохам
 INSERT OR REPLACE INTO AiFavoredItems (ListType, Item, Value) VALUES 
-('ClassicalSensitivity', 'YIELD_GOLD', 20), -- Античность: разворот в торговлю при просадке казны
-('MedievalSensitivity',  'YIELD_GOLD', 20), -- Средневековье: защита от дефицита при росте армии
-('ModernSensitivity',    'YIELD_GOLD', 15); -- Новейшее время: контроль бюджета на дорогую технику
+('ClassicalSensitivity', 'YIELD_GOLD', 15), -- Античность: разворот в торговлю при просадке казны
+('MedievalSensitivity',  'YIELD_GOLD', 15), -- Средневековье: защита от дефицита при росте армии
+('ModernSensitivity',    'YIELD_GOLD', 10); -- Новейшее время: контроль бюджета на дорогую технику
 
 -- ===========================================================================
 -- 3.1 МЯГКИЙ ТОРМОЗ РАССЕЛЕНИЯ (Останавливает только суицидальные города)
@@ -216,6 +225,19 @@ INSERT OR REPLACE INTO AiFavoredItems (ListType, Item, Value) VALUES
 DELETE FROM AiFavoredItems WHERE ListType = 'StandardSettlePlot' AND Item = 'Cultural Pressure';
 INSERT OR REPLACE INTO AiFavoredItems (ListType, Item, Favored, Value) VALUES
 ('StandardSettlePlot', 'Cultural Pressure', 0,   8);
+
+-- ===========================================================================
+-- 3.1.1 ПРИОРИТЕТ СТРАТЕГИЧЕСКИХ РЕСУРСОВ (РАССЕЛЕНИЕ, ГРАНИЦЫ И ДОБЫЧА)
+-- ===========================================================================
+-- 3.1.1.1 Усиливаем общий вес стратегических ресурсов при выборе места под город (база 2)
+UPDATE AiFavoredItems SET Value = 4 WHERE ListType = 'StandardSettlePlot' AND Item = 'Resource Class' AND StringVal = 'RESOURCECLASS_STRATEGIC';
+
+-- 3.1.1.2 Добавляем забытые разработчиками ресурсы поздних эпох в StandardSettlePlot (по аналогии с железом/селитрой)
+INSERT OR REPLACE INTO AiFavoredItems (ListType, Item, Favored, Value, StringVal) VALUES 
+('StandardSettlePlot', 'Specific Resource', 0, 6,  'RESOURCE_COAL'),
+('StandardSettlePlot', 'Specific Resource', 0, 8,  'RESOURCE_OIL'),
+('StandardSettlePlot', 'Specific Resource', 0, 8,  'RESOURCE_ALUMINUM'),
+('StandardSettlePlot', 'Specific Resource', 0, 10, 'RESOURCE_URANIUM');
 
 -- ===========================================================================
 -- 3.2 СБАЛАНСИРОВАННОЕ АРМИЯ ДЛЯ КАЖДОГО ПРОФИЛЯ ПОБЕДЫ
@@ -257,51 +279,55 @@ INSERT OR REPLACE INTO AiFavoredItems (ListType, Item, Favored, Value) VALUES
 ('AtomicUnits',          'UNIT_ANTIAIR_GUN', 1, 120),
 ('InformationUnits',     'UNIT_MOBILE_SAM',  1, 180);
 
--- 3.2.4 Специализация армий по 4 архетипам победы (возвращаем классы PromotionClasses для охвата всех уникальных юнитов DLC,
+-- 3.2.4 Общая база воздушной армии
+INSERT OR REPLACE INTO AiFavoredItems (ListType, Item, Value) VALUES 
+('DefaultMilitaryPseudoYields', 'PSEUDOYIELD_UNIT_AIR_COMBAT',   15);
+
+-- 3.2.4.1 Специализация армий по 4 архетипам победы (возвращаем классы PromotionClasses для охвата всех уникальных юнитов DLC,
 -- поштучно оставляем только юниты с изменёнными тегами и точечными ограничениями)
 -- Общая база (умеренная авиация, тормоз спама ОБР, беззащитных аэростатов/дронов и юнитов ближнего боя)
-INSERT OR REPLACE INTO AiFavoredItems (ListType, Item, Value) VALUES
-('DefaultMilitaryUnits',        'UNIT_FIGHTER',                     25),
-('DefaultMilitaryUnits',        'UNIT_JET_FIGHTER',                 25),
-('DefaultMilitaryUnits',        'UNIT_OBSERVATION_BALLOON',        -25),
-('DefaultMilitaryUnits',        'UNIT_DRONE',                      -25),
-('DefaultMilitaryUnits',        'UNIT_MEDIC',                      -25),
-('DefaultMilitaryUnits',        'UNIT_SUPPLY_CONVOY',              -25),
-('DefaultMilitaryUnits',        'UNIT_AT_CREW',                    -20),
-('DefaultMilitaryUnits',        'UNIT_MODERN_AT',                  -20),
-('DefaultMilitaryUnits',        'UNIT_MACHINE_GUN',                -20),
-('DefaultMilitaryUnits',        'UNIT_GIANT_DEATH_ROBOT',         -360),
+INSERT OR REPLACE INTO AiFavoredItems (ListType, Item, Favored, Value) VALUES
+('DefaultMilitaryUnits',        'UNIT_FIGHTER',                    1,   25),
+('DefaultMilitaryUnits',        'UNIT_JET_FIGHTER',                1,   25),
+('DefaultMilitaryUnits',        'UNIT_OBSERVATION_BALLOON',        0,  -25),
+('DefaultMilitaryUnits',        'UNIT_DRONE',                      0,  -25),
+('DefaultMilitaryUnits',        'UNIT_MEDIC',                      0,  -25),
+('DefaultMilitaryUnits',        'UNIT_SUPPLY_CONVOY',              0,  -25),
+('DefaultMilitaryUnits',        'UNIT_AT_CREW',                    0,  -20),
+('DefaultMilitaryUnits',        'UNIT_MODERN_AT',                  0,  -20),
+('DefaultMilitaryUnits',        'UNIT_MACHINE_GUN',                0,  -20),
+('DefaultMilitaryUnits',        'UNIT_GIANT_DEATH_ROBOT',          0, -360),
 
--- 3.2.4.1 ВОЕННАЯ ПОБЕДА: Ударный кулак (классы кавалерии, осады и бомбардировщиков + тараны/башни + ОБР; минус спам ПТО)
-('MilitaryVictoryClasses',      'PROMOTION_CLASS_HEAVY_CAVALRY',    55),
-('MilitaryVictoryClasses',      'PROMOTION_CLASS_SIEGE',            50),
-('MilitaryVictoryClasses',      'PROMOTION_CLASS_AIR_BOMBER',       50),
-('MilitaryVictoryUnits',        'UNIT_BATTERING_RAM',               35),
-('MilitaryVictoryUnits',        'UNIT_SIEGE_TOWER',                 35),
-('MilitaryVictoryUnits',        'UNIT_GIANT_DEATH_ROBOT',         -380),
+-- 3.2.4.2 ВОЕННАЯ ПОБЕДА: Ударный кулак (классы кавалерии, осады и бомбардировщиков + тараны/башни + ОБР)
+('MilitaryVictoryClasses',      'PROMOTION_CLASS_HEAVY_CAVALRY',   1,   55),
+('MilitaryVictoryClasses',      'PROMOTION_CLASS_SIEGE',           1,   50),
+('MilitaryVictoryClasses',      'PROMOTION_CLASS_AIR_BOMBER',      1,   50),
+('MilitaryVictoryUnits',        'UNIT_BATTERING_RAM',              1,   35),
+('MilitaryVictoryUnits',        'UNIT_SIEGE_TOWER',                1,   35),
+('MilitaryVictoryUnits',        'UNIT_GIANT_DEATH_ROBOT',          0, -380),
 
--- 3.2.4.2 НАУЧНАЯ ПОБЕДА: Передовая технологическая армия (классы истребителей и брони + ПВО + ОБР)
-('ScientificClasses',           'PROMOTION_CLASS_AIR_FIGHTER',      45),
-('ScientificClasses',           'PROMOTION_CLASS_HEAVY_CAVALRY',    35),
-('ScientificUnits',             'UNIT_ANTIAIR_GUN',                120),
-('ScientificUnits',             'UNIT_MOBILE_SAM',                 120),
-('ScientificUnits',             'UNIT_GIANT_DEATH_ROBOT',         -780),
+-- 3.2.4.3 НАУЧНАЯ ПОБЕДА: Передовая технологическая армия (классы истребителей и брони + ПВО + ОБР)
+('ScientificClasses',           'PROMOTION_CLASS_AIR_FIGHTER',     1,   45),
+('ScientificClasses',           'PROMOTION_CLASS_HEAVY_CAVALRY',   1,   35),
+('ScientificUnits',             'UNIT_ANTIAIR_GUN',                1,  120),
+('ScientificUnits',             'UNIT_MOBILE_SAM',                 1,  120),
+('ScientificUnits',             'UNIT_GIANT_DEATH_ROBOT',          0, -780),
 
--- 3.2.4.3 КУЛЬТУРНАЯ ПОБЕДА: Глубокая оборонка (классы стрелков и ПТО + Стены + ПВО + ОБР)
-('CulturalPseudoYields',        'PSEUDOYIELD_CITY_DEFENSES',        60),
-('CulturalClasses',             'PROMOTION_CLASS_ANTI_CAVALRY',     25),
-('CulturalClasses',             'PROMOTION_CLASS_RANGED',           40),
-('CulturalUnits',               'UNIT_ANTIAIR_GUN',                120),
-('CulturalUnits',               'UNIT_MOBILE_SAM',                 120),
-('CulturalUnits',               'UNIT_GIANT_DEATH_ROBOT',         -580),
+-- 3.2.4.4 КУЛЬТУРНАЯ ПОБЕДА: Глубокая оборонка (классы стрелков и ПТО + Стены + ПВО + ОБР)
+('CulturalPseudoYields',        'PSEUDOYIELD_CITY_DEFENSES',       1,   60),
+('CulturalClasses',             'PROMOTION_CLASS_ANTI_CAVALRY',    1,   25),
+('CulturalClasses',             'PROMOTION_CLASS_RANGED',          1,   40),
+('CulturalUnits',               'UNIT_ANTIAIR_GUN',                1,  120),
+('CulturalUnits',               'UNIT_MOBILE_SAM',                 1,  120),
+('CulturalUnits',               'UNIT_GIANT_DEATH_ROBOT',          0, -580),
 
--- 3.2.4.4 РЕЛИГИОЗНАЯ ПОБЕДА: Сбалансированная армия (классы пехоты, лёгкой кавалерии и осады + ПВО + ОБР)
-('ReligiousClasses',            'PROMOTION_CLASS_MELEE',            35),
-('ReligiousClasses',            'PROMOTION_CLASS_LIGHT_CAVALRY',    30),
-('ReligiousClasses',            'PROMOTION_CLASS_SIEGE',            25),
-('ReligiousUnits',              'UNIT_ANTIAIR_GUN',                120),
-('ReligiousUnits',              'UNIT_MOBILE_SAM',                 120),
-('ReligiousUnits',              'UNIT_GIANT_DEATH_ROBOT',         -580);
+-- 3.2.4.5 РЕЛИГИОЗНАЯ ПОБЕДА: Сбалансированная армия (классы пехоты, лёгкой кавалерии и осады + ПВО + ОБР)
+('ReligiousClasses',            'PROMOTION_CLASS_MELEE',           1,   35),
+('ReligiousClasses',            'PROMOTION_CLASS_LIGHT_CAVALRY',   1,   30),
+('ReligiousClasses',            'PROMOTION_CLASS_SIEGE',           1,   25),
+('ReligiousUnits',              'UNIT_ANTIAIR_GUN',                1,  120),
+('ReligiousUnits',              'UNIT_MOBILE_SAM',                 1,  120),
+('ReligiousUnits',              'UNIT_GIANT_DEATH_ROBOT',          0, -580);
 
 -- ===========================================================================
 -- 3.3 ГИБКАЯ ОБОРОНА ГОРОДОВ ПО ТИПАМ ПОБЕДЫ (в чистых списках AiOperationTypes)
@@ -432,7 +458,7 @@ INSERT OR REPLACE INTO AiFavoredItems (ListType, Item, Value) VALUES
 -- ===========================================================================
 INSERT OR REPLACE INTO AiFavoredItems (ListType, Item, Value) VALUES 
 ('ScientificInfrastructure',  'DISTRICT_AERODROME',  35),
-('StrategyRapidMobilization', 'UNIT_TANK',          -80);
+('StrategyRapidMobilization', 'UNIT_TANK',          -65);
 
 -- ===========================================================================
 -- 3.10 ПРОФИЛЬНАЯ ИНФРАСТРУКТУРА ПО ФОРМУЛЕ «ФУНДАМЕНТ (ЗОЛОТО+НАУКА) + 3 ОПОРЫ»
@@ -486,6 +512,8 @@ INSERT OR REPLACE INTO OpTeamRequirements (TeamName, AiType, MinNumber, MaxNumbe
 -- ===========================================================================
 -- 3.12 СБАЛАНСИРОВАННЫЙ ШТУРМ ГОРОДОВ И ОСАДНАЯ ДИСЦИПЛИНА (Для всех держав)
 -- ===========================================================================
+-- 3.12.1 Численность отряда (MustHaveUnits), минимальный шанс успеха (MinOddsOfSuccess) и снятие лимита дальности (MaxTarget)
+-- (база 5, 0.50; 10, 0.60; 3, 0.25; 6, 0.40)
 UPDATE AiOperationDefs 
 SET MustHaveUnits = 5, MinOddsOfSuccess = 0.30, MaxTargetDistInArea = -1, MaxTargetDistInWorld = -1 
 WHERE OperationName = 'Attack Enemy City';
@@ -502,6 +530,8 @@ UPDATE AiOperationDefs
 SET MustHaveUnits = 5, MinOddsOfSuccess = 0.33, MaxTargetDistInArea = -1, MaxTargetDistInWorld = -1 
 WHERE OperationName = 'Wartime Attack Walled City';
 
+-- 3.12.2 Пороги перевеса сил для начала атаки (InitialStrengthAdvantage) и удержания осады без отступления (OngoingStrengthAdvantage)
+-- (база 2.0, 4.0; 1.0, 6.0)
 UPDATE AiOperationTeams 
 SET InitialStrengthAdvantage = 1.3, OngoingStrengthAdvantage = 1.2 
 WHERE TeamName = 'City Attack Force' AND OperationName = 'Attack Walled City';
@@ -530,8 +560,16 @@ INSERT OR REPLACE INTO AiFavoredItems (ListType, Item, Value) VALUES
 ('DefaultMilitaryTactics', 'Air Rebase',  30),
 ('DefaultMilitaryTactics', 'Air Assault', 70);
 
+/*
+-- 3.13.1 Добавляем авиации роль UNITTYPE_RANGED для корректного включения в отряды обороны и поддержки
+INSERT OR IGNORE INTO UnitAiInfos (UnitType, AiType)
+SELECT UnitType, 'UNITTYPE_RANGED'
+FROM Units
+WHERE Domain = 'DOMAIN_AIR';
+*/
+
 -- ===========================================================================
--- 4. АКТИВАЦИЯ ВОЕННОЙ ПОБЕДЫ (Волновая экспансия + Финальный дожим)
+-- 4. АКТИВАЦИЯ ВОЕННОЙ ПОБЕДЫ (Ступенчатая экспансия + Финальный дожим)
 -- ===========================================================================
 -- 4.1 Базовая стратегия военной победы ИИ: при достижении порога переключает лидера
 -- в режим тотальной войны (Exclusive) и отключает мирные пути развития
@@ -544,10 +582,10 @@ WHERE StrategyType = 'VICTORY_STRATEGY_MILITARY_VICTORY';
 DELETE FROM StrategyConditions 
 WHERE StrategyType = 'VICTORY_STRATEGY_MILITARY_VICTORY';
 
--- 4.1.3 Новые условия: 3/4 боевых + 1 триггер, 
--- если держава находится в состоянии войны или захвачено минимум 2 столицы (Exclusive)
+-- 4.1.3 Новые условия (2 ступени): 3/4 боевых (Following) + 1 триггер (Exclusive)
+-- (если держава находится в состоянии войны или захвачено минимум 2 столицы, причем в число захваченных также входят города-государства)
 INSERT INTO StrategyConditions (StrategyType, ConditionFunction, ThresholdValue, Forbidden, Disqualifier, Exclusive) VALUES 
-('VICTORY_STRATEGY_MILITARY_VICTORY', 'Has Taken Capital',  2, 0, 0, 1), -- Захвачено 3+ столицы (включает режим катка Exclusive)
+('VICTORY_STRATEGY_MILITARY_VICTORY', 'Has Taken Capital',  2, 0, 0, 1), -- Захвачено 2+ столицы (включает режим катка Exclusive)
 ('VICTORY_STRATEGY_MILITARY_VICTORY', 'Has Opponents',      2, 0, 0, 0), -- Есть минимум 2 живых соперника-мажора
 ('VICTORY_STRATEGY_MILITARY_VICTORY', 'Next Lower Score',   0, 0, 0, 0), -- Игрок не на последнем месте по очкам
 ('VICTORY_STRATEGY_MILITARY_VICTORY', 'Leads Military',    15, 0, 0, 0), -- Армия сильнее соседей минимум на 15%
@@ -562,11 +600,11 @@ INSERT OR REPLACE INTO AiFavoredItems (ListType, Item, Favored, Value) VALUES
 ('MilitaryVictoryDiplomatic', 'DIPLOACTION_DENOUNCE',           1, 35),
 ('MilitaryVictoryDiplomatic', 'DIPLOACTION_DECLARE_FORMAL_WAR', 1, 45);
 
--- 4.3 Веса завоевателей (активны во время волны Ступени 1 и во время дожима Ступени 2)
+-- 4.3 Веса завоевателей (активны во время волны как 1-ой ступени, так и 2-й во время дожима (Exclusive))
 UPDATE AiFavoredItems SET Value = 6   WHERE ListType = 'MilitaryVictoryOperations'   AND Item = 'CITY_ASSAULT';
 UPDATE AiFavoredItems SET Value = 45  WHERE ListType = 'MilitaryVictoryYields'       AND Item = 'YIELD_PRODUCTION';
 UPDATE AiFavoredItems SET Value = 80  WHERE ListType = 'MilitaryVictoryPseudoYields' AND Item = 'PSEUDOYIELD_UNIT_COMBAT';
-UPDATE AiFavoredItems SET Value = 40  WHERE ListType = 'MilitaryVictoryPseudoYields' AND Item = 'PSEUDOYIELD_UNIT_NAVAL_COMBAT';
+UPDATE AiFavoredItems SET Value = 25  WHERE ListType = 'MilitaryVictoryPseudoYields' AND Item = 'PSEUDOYIELD_UNIT_NAVAL_COMBAT';
 UPDATE AiFavoredItems SET Value = 45  WHERE ListType = 'MilitaryVictoryPseudoYields' AND Item = 'PSEUDOYIELD_UNIT_AIR_COMBAT';
 UPDATE AiFavoredItems SET Value = 350 WHERE ListType = 'MilitaryVictoryPseudoYields' AND Item = 'PSEUDOYIELD_CITY_ORIGINAL_CAPITAL';
 UPDATE AiFavoredItems SET Value = -80 WHERE ListType = 'MilitaryVictoryPseudoYields' AND Item = 'PSEUDOYIELD_CITY_DEFENSES';
@@ -579,20 +617,25 @@ INSERT OR REPLACE INTO AiFavoredItems (ListType, Item, Value) VALUES
 ('MilitaryVictoryPseudoYields', 'PSEUDOYIELD_STANDING_ARMY_NUMBER', 65),
 ('MilitaryVictoryPseudoYields', 'PSEUDOYIELD_STANDING_ARMY_VALUE',  85),
 ('MilitaryVictoryPseudoYields', 'PSEUDOYIELD_CITY_BASE',           140),
-('MilitaryVictoryYields',       'YIELD_SCIENCE',                    25),
-('MilitaryVictoryYields',       'YIELD_GOLD',                       35),
 
--- 4.4 Приоритет на военные технологии
-('MilitaryVictoryTechs',  'TECH_IRON_WORKING',     40),
-('MilitaryVictoryTechs',  'TECH_STIRRUPS',         40),
-('MilitaryVictoryTechs',  'TECH_GUNPOWDER',        40),
-('MilitaryVictoryTechs',  'TECH_MILITARY_SCIENCE', 45),
-('MilitaryVictoryTechs',  'TECH_STEEL',            50),
-('MilitaryVictoryTechs',  'TECH_COMBUSTION',       50),
-('MilitaryVictoryTechs',  'TECH_FLIGHT',           45),
-('MilitaryVictoryTechs',  'TECH_ADVANCED_FLIGHT',  50);
+-- 4.4 Ступенчатый приоритет военных технологий (работает как в ваниле, так и с Real Tech Tree)
+('MilitaryVictoryYields', 'YIELD_SCIENCE',         25), -- общий приоритет науки
+('MilitaryVictoryTechs',  'TECH_IRON_WORKING',     60), -- Античность: мечи
+('MilitaryVictoryTechs',  'TECH_STIRRUPS',         55), -- Средневековье: рыцари
+('MilitaryVictoryTechs',  'TECH_GUNPOWDER',        50), -- Возрождение: порох
+('MilitaryVictoryTechs',  'TECH_MILITARY_SCIENCE', 45), -- Пром. эра: кавалерия
+('MilitaryVictoryTechs',  'TECH_RIFLING',          45), -- Пром. эра: нарезной ствол (мост к Стали)
+('MilitaryVictoryTechs',  'TECH_STEEL',            40), -- Новейшее время: артиллерия и линкоры
+('MilitaryVictoryTechs',  'TECH_COMBUSTION',       40), -- Новейшее время: танки и ДВС
+('MilitaryVictoryTechs',  'TECH_FLIGHT',           40), -- Новейшее время: старт авиации
+('MilitaryVictoryTechs',  'TECH_ADVANCED_FLIGHT',  35), -- Атомная эра: передовая авиация
 
--- 4.5 Удержание захваченных городов и столиц (+6 лояльности в оккупации только для ИИ)
+-- 4.5 Усиливаем финансовую дисциплину для воюющих держав (список зарегистрирован в разделе 2)
+('MilitaryVictorySavings', 'SAVING_SLUSH_FUND', 2),
+('MilitaryVictorySavings', 'SAVING_PLOTS',     -1),
+('MilitaryVictoryYields',  'YIELD_GOLD',       35);
+
+-- 4.6 Удержание захваченных городов и столиц (+6 лояльности в оккупации только для ИИ)
 INSERT OR IGNORE INTO RequirementSets (RequirementSetId, RequirementSetType) VALUES 
 ('REQSET_AI_MILITARY_OCCUPIED_CITY', 'REQUIREMENTSET_TEST_ALL');
 

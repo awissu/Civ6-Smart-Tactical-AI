@@ -67,10 +67,8 @@ INSERT OR REPLACE INTO AiFavoredItems (ListType, Item, Favored, Value) VALUES
 -- ===========================================================================
 -- 2.1.1 Блокируем мирным державам строить авианосцы, завоеватели должны строть штучно
 INSERT OR REPLACE INTO AiFavoredItems (ListType, Item, Favored, Value) VALUES 
-('DefaultMilitaryUnits',        'UNIT_AIRCRAFT_CARRIER', 0, -999);
-
-INSERT OR REPLACE INTO AiFavoredItems (ListType, Item, Favored, Value) VALUES 
-('MilitaryVictoryUnits', 'UNIT_AIRCRAFT_CARRIER', 0, 1034);
+('DefaultMilitaryUnits',        'UNIT_AIRCRAFT_CARRIER', 0, -999),
+('MilitaryVictoryUnits',        'UNIT_AIRCRAFT_CARRIER', 0, 1034);
 
 -- Персональный тег для авианосца, чтобы запретить ему занимать боевые слоты в штурмовых отрядах
 INSERT OR IGNORE INTO UnitAiTypes (AiType) VALUES ('UNITTYPE_AIRCRAFT_CARRIER');
@@ -88,9 +86,9 @@ INSERT INTO OpTeamRequirements (TeamName, AiType, MinNumber, MaxNumber, MinPerce
 
 -- 2.1.2 Приоритеты найма боевых кораблей
 INSERT OR REPLACE INTO AiFavoredItems (ListType, Item, Value) VALUES 
-('DefaultMilitaryPseudoYields', 'PSEUDOYIELD_UNIT_NAVAL_COMBAT', 30),
-('DefaultMilitaryUnits',        'UNIT_MISSILE_CRUISER',          25),
-('MilitaryVictoryUnits',        'UNIT_MISSILE_CRUISER',          30);
+('DefaultMilitaryPseudoYields', 'PSEUDOYIELD_UNIT_NAVAL_COMBAT', 25),
+('DefaultMilitaryUnits',        'UNIT_MISSILE_CRUISER',          15),
+('MilitaryVictoryUnits',        'UNIT_MISSILE_CRUISER',          25);
 
 -- 2.2 Назначаем линкорам и ракетным крейсерам осадную роль UNITTYPE_SIEGE_ALL для обстрела прибрежных городов
 INSERT OR IGNORE INTO UnitAiInfos (UnitType, AiType) VALUES 
@@ -190,7 +188,7 @@ DELETE FROM OpTeamRequirements
 WHERE TeamName = 'City Naval Defense' AND AiType IN ('UNITTYPE_CIVILIAN_LEADER', 'UNITTYPE_AIRCRAFT_CARRIER');
 
 INSERT INTO OpTeamRequirements (TeamName, AiType, MinNumber, MaxNumber, MinPercentage, MaxPercentage) VALUES 
---('City Naval Defense', 'UNITTYPE_CIVILIAN_LEADER',  0, 0, 0.0, 0.0), -- Запрет Великих флотоводцев в береговой обороне
+('City Naval Defense', 'UNITTYPE_CIVILIAN_LEADER',  0, 0, 0.0, 0.0), -- Запрет Великих флотоводцев в береговой обороне
 ('City Naval Defense', 'UNITTYPE_AIRCRAFT_CARRIER', 0, 0, 0.0, 0.0); -- Запрет авианосцев в береговой обороне
 
 -- 2.3.4 Сбрасываем ванильный минимум по UNITTYPE_MELEE у морского патруля, чтобы патруль мог состоять из любых 2 кораблей
@@ -199,7 +197,7 @@ SET MinNumber = 0
 WHERE TeamName = 'Naval Superiority Force' AND AiType IN ('UNITTYPE_MELEE', 'UNITTYPE_RANGED');
 
 -- 2.4 Ограничение спама атомными подлодками прогрессивным удорожанием с каждой новой единицей (дизельные не устаревают и не апгрейдятся в атомные),
--- а также установлен найм в 5 урана, и раход на содержание 1 уран + 12 монет
+-- а также установлен найм в 5 урана, и раход на содержание 1 уран + 12 монет, дальность обзора до 3 клеток включительно
 INSERT OR REPLACE INTO Units_XP2 (UnitType, ResourceCost, ResourceMaintenanceAmount, ResourceMaintenanceType) 
 VALUES ('UNIT_NUCLEAR_SUBMARINE', 5, 1, 'RESOURCE_URANIUM');
 
@@ -225,7 +223,7 @@ WHERE UnitType = 'UNIT_NUCLEAR_SUBMARINE';
 -- Создаём список приоритета для лидеров с военной повесткой
 INSERT OR IGNORE INTO AiListTypes (ListType) VALUES ('DominationLockConquerors');
 
--- Снижаем порог с 4 до 3 условий (-1): завоевателям хватает 3 условий для входа в профиль без ожидания войны
+-- Снижаем порог с 4 до 3 условий (-1): завоевателям хватает 3 условий для активации военного профиля без ожидания войн
 INSERT OR REPLACE INTO AiFavoredItems (ListType, Item, Favored, Value) VALUES 
 ('DominationLockConquerors', 'VICTORY_STRATEGY_MILITARY_VICTORY', 1, -1);
 
@@ -255,8 +253,7 @@ FROM (
 ) t
 WHERE EXISTS (SELECT 1 FROM Traits WHERE TraitType = t.TraitType);
 
--- 3.1.1 Даёт агрессивным лидерам (TRAIT_LEADER_AGGRESSIVE_MILITARY + Томирис, Боливар, Василий II),
--- а также спорным  лидерам штатный фокус на захват чужих столиц без навязывания лишних весов:
+-- 3.1.1 Фокус на захват чужих столиц (19 завоевателей + 6 гибридных лидеров)
 INSERT OR IGNORE INTO AiListTypes (ListType) VALUES ('ConquerorCapitalFocus');
 
 INSERT OR REPLACE INTO AiFavoredItems (ListType, Item, Favored, Value) VALUES 
@@ -270,7 +267,7 @@ FROM (
     SELECT 'TRAIT_LEADER_CAMPANA_ADMIRABLE'   AS LeaderType UNION ALL -- Симон Боливар (Великая Колумбия)
     SELECT 'TRAIT_LEADER_BASIL'               AS LeaderType UNION ALL -- Василий II (Византия)
     SELECT 'TRAIT_LEADER_SALADIN_ALT'         AS LeaderType UNION ALL -- Саладин Султан (Аравия)
-    -- Спорные/гибридные боевые лидеры:
+    -- Спорные/гибридные боевые лидеры (только фокус на столицы):
     SELECT 'TRAJANS_COLUMN_TRAIT'             AS LeaderType UNION ALL -- Траян (Рим)
     SELECT 'TRAIT_LEADER_HOLY_ROMAN_EMPEROR'  AS LeaderType UNION ALL -- Фридрих Барбаросса (Германия)
     SELECT 'TRAIT_LEADER_ADVENTURES_ENKIDU'   AS LeaderType UNION ALL -- Гильгамеш (Шумер)
@@ -280,26 +277,49 @@ FROM (
 ) traits
 WHERE EXISTS (SELECT 1 FROM Traits WHERE TraitType = traits.LeaderType);
 
--- 3.2 Общая база тактики для всех держав (только реальные пункты из Default Tactical)
+-- 3.1.1.2 Постоянный тактический профиль и приоритет Лагерей СТРОГО для 19 завоевателей (без дублирования черт и без спорных лидеров)
+INSERT OR IGNORE INTO AiLists (ListType, LeaderType, System)
+SELECT src.ListType, t.TraitType, src.System
+FROM (
+    SELECT 'TRAIT_LEADER_AGGRESSIVE_MILITARY' AS TraitType UNION ALL -- 15 ванильных завоевателей
+    SELECT 'TRAIT_LEADER_KILLER_OF_CYRUS'     AS TraitType UNION ALL -- Томирис (Скифия)
+    SELECT 'TRAIT_LEADER_CAMPANA_ADMIRABLE'   AS TraitType UNION ALL -- Симон Боливар (Великая Колумбия)
+    SELECT 'TRAIT_LEADER_BASIL'               AS TraitType UNION ALL -- Василий II (Византия)
+    SELECT 'TRAIT_LEADER_SALADIN_ALT'         AS TraitType           -- Саладин Султан (Аравия)
+) t
+CROSS JOIN (
+    SELECT 'MilitaryVictoryTactics'   AS ListType, 'Tactics'   AS System UNION ALL
+    SELECT 'MilitaryVictoryDistricts' AS ListType, 'Districts' AS System
+) src
+WHERE EXISTS (SELECT 1 FROM Traits WHERE TraitType = t.TraitType);
+
+-- 3.2 Единая общая база тактики для всех держав (активация повышений, корпусов, полководцев и фокуса огня)
 INSERT OR REPLACE INTO AiFavoredItems (ListType, Item, Value) VALUES 
-('DefaultMilitaryTactics', 'Heal',                  25), -- Умеренное лечение и окапывание на месте
-('DefaultMilitaryTactics', 'Support Formation',     45), -- Сопровождение войск поддержкой и ПВО
-('DefaultMilitaryTactics', 'Wander',               -30), -- Убираем бессмысленное блуждание юнитов
---('DefaultMilitaryTactics', 'Move to Safety',       -20), -- Снижаем паническое бегство с ударами в спину
-('DefaultMilitaryTactics', 'Pillage District',      30), -- Тактическое разграбление районов
-('DefaultMilitaryTactics', 'Pillage Improvement',   20); -- Тактическое разграбление клеток
+('DefaultMilitaryTactics', 'Promotion',               60), -- Мгновенное взятие повышений (+50 HP в бою)
+('DefaultMilitaryTactics', 'Make Military Formation', 55), -- Сборка корпусов и армий прямо на фронте
+('DefaultMilitaryTactics', 'Leader Formation',        50), -- Прикрепление полководцев/флотоводцев к войскам
+('DefaultMilitaryTactics', 'Support Formation',       45), -- Сопровождение войск поддержкой и ПВО
+('DefaultMilitaryTactics', 'Attack High Priority',    30), -- Фокус огня по опасным целям и подранкам (база)
+('DefaultMilitaryTactics', 'Attack Medium Priority',  15), -- Добивание основных боевых отрядов
+('DefaultMilitaryTactics', 'Attack Low Priority',    -15), -- Не распылять удары по второстепенным целям
+('DefaultMilitaryTactics', 'Pillage District',        30), -- Тактическое разграбление районов
+('DefaultMilitaryTactics', 'Pillage Improvement',     20), -- Тактическое разграбление клеток
+('DefaultMilitaryTactics', 'Heal',                    25), -- Умеренное лечение и окапывание на месте
+('DefaultMilitaryTactics', 'Wander',                 -30), -- Убираем бессмысленное блуждание юнитов
+('DefaultMilitaryTactics', 'Wander Near City',       -40); -- Убираем бесцельное топтание вокруг городов
 
 -- 3.2.1 ВОЕННАЯ ПОБЕДА: Натиск на районы/города, подавление артиллерии врага и массированная авиация
+-- (Суммируется с DefaultMilitaryTactics, поэтому веса откалиброваны с учётом базовых значений)
 INSERT OR REPLACE INTO AiFavoredItems (ListType, Item, Value) VALUES 
 ('MilitaryVictoryTactics', 'Attack District',       85), -- Главный фокус: добивание районов и центров городов без стен
-('MilitaryVictoryTactics', 'Attack High Priority',  65), -- Выбивание опасной артиллерии и авиации врага
+('MilitaryVictoryTactics', 'Attack High Priority',  35), -- Усиление фокуса по артиллерии и подранкам (30 + 35 = 65)
 ('MilitaryVictoryTactics', 'Air Assault',           75), -- Массированные бомбардировки
 ('MilitaryVictoryTactics', 'Air Rebase',            50), -- Быстрая переброска авиации к фронту
 ('MilitaryVictoryTactics', 'Air Deploy',            40), -- Воздушное прикрытие наступающих войск
-('MilitaryVictoryTactics', 'Chase Target',          25), -- Умеренное преследование без отрыва от армии
 ('MilitaryVictoryTactics', 'Coastal Raid',          45), -- Морские десанты и грабёж побережья
+('MilitaryVictoryTactics', 'Chase Target',          25), -- Умеренное преследование без отрыва от армии
 ('MilitaryVictoryTactics', 'Pillage District',      25), -- Подрыв экономики врага при осаде (30 + 25 = 55)
-('MilitaryVictoryTactics', 'Support Formation',     15), -- Снижаем прилипание ударных частей к обозам (35 - 25 = 10)
+('MilitaryVictoryTactics', 'Support Formation',    -25), -- Снижаем прилипание ударных частей к обозам (45 - 25 = 20)
 ('MilitaryVictoryTactics', 'Heal',                 -15); -- Меньше пауз на лечение, больше натиска (25 - 15 = 10)
 
 -- 3.2.3 НАУЧНАЯ ПОБЕДА: Воздушный щит, удержание позиций и диверсии по ресурсам
@@ -343,7 +363,7 @@ UPDATE OpTeamRequirements
 SET MinNumber = 0, MaxNumber = 2 
 WHERE TeamName = 'Simple City Attack Force' AND AiType = 'UNITTYPE_RANGED';
 
--- 4.1.2 Для укрепленных городов (City Attack Force): 3-5 бойцов первой линии и ванильный безлимит на стрелков (Min = 1, Max = NULL),
+-- 4.1.2 Для укрепленных городов (City Attack Force): 2-5 бойцов первой линии и ванильный безлимит на стрелков (Min = 1, Max = NULL),
 -- чтобы пулемёты и пушки (у обоих тег UNITTYPE_RANGED) не блокировали друг друга
 UPDATE OpTeamRequirements 
 SET MinNumber = 2, MaxNumber = 5 
@@ -394,24 +414,31 @@ INSERT INTO OpTeamRequirements (TeamName, AiType, MinNumber, MaxNumber, MaxPerce
 ('City Defense', 'UNITTYPE_SIEGE',     0, 0, 0.0),
 ('City Defense', 'UNITTYPE_SIEGE_ALL', 0, 0, 0.0);
 
--- 4.1.7 Связка ПВО, конвоев снабжения и медиков с наземной армией:
---  Уравниваем скорость мобильного ЗРК (4) с танками/мотопехотой и даём 3 хода зениткам/медикам, чтобы не рвали связку на марше
+-- 4.1.7 Связка ПВО и медиков с наземной армией:
+--  Уравниваем скорость мобильного ЗРК (4) с танками/мотопехотой и даём 3 хода зениткам/медикам, чтобы ИИ не рвал связку на марше
 UPDATE Units SET BaseMoves = 4 WHERE UnitType = 'UNIT_MOBILE_SAM';
 UPDATE Units SET BaseMoves = 3 WHERE UnitType IN ('UNIT_ANTIAIR_GUN', 'UNIT_MEDIC');
 
--- 4.1.7.1 Разрешаем узлу Make Formation (NodeId = 13, DefnId = 1) в Siege City Assault крепить поддержку
--- к любым сухопутным войскам (UNITTYPE_LAND_COMBAT), а не только к пехоте (UNITTYPE_MELEE)
-UPDATE TreeData 
-SET DefaultData = 'UNITTYPE_LAND_COMBAT' 
-WHERE TreeName = 'Siege City Assault' AND NodeId = 13 AND DefnId = 1 AND DefaultData = 'UNITTYPE_MELEE';
+-- 4.1.7.1 Упорядочиваем слоты поддержки (UNITTYPE_SIEGE_SUPPORT: ПВО, беспилотники, медики, тараны/башни):
+-- до n-единиц в штурме укреплённых городов и 2 единицы в гарнизон обороны, чтобы ПВО и дроны не слонялись по карте как разведчики,
+-- и 0 в штурме открытых городов без стен (MinNumber = 0 гарантирует, что штурм не ждёт поддержку для старта)
+DELETE FROM OpTeamRequirements 
+WHERE TeamName IN ('City Attack Force', 'City Defense', 'Simple City Attack Force') 
+  AND AiType = 'UNITTYPE_SIEGE_SUPPORT';
+
+INSERT INTO OpTeamRequirements (TeamName, AiType, MinNumber, MaxNumber, MinPercentage, MaxPercentage) VALUES 
+('City Attack Force',        'UNITTYPE_SIEGE_SUPPORT', 0, NULL, 0.0, 1.0),
+('City Defense',             'UNITTYPE_SIEGE_SUPPORT', 0, 2,    0.0, 1.0),
+('Simple City Attack Force', 'UNITTYPE_SIEGE_SUPPORT', 0, 0,    0.0, 0.0);
 
 -- 4.2 Авиация в обороне и штурме городов (до 3 истребителей в ПВО города, до 2 бомбардировщиков на штурм)
-INSERT OR REPLACE INTO OpTeamRequirements (TeamName, AiType, MinNumber, MaxNumber) VALUES 
-('City Defense', 'UNITTYPE_AIR', 0, 3);
+DELETE FROM OpTeamRequirements 
+WHERE (TeamName = 'City Defense' AND AiType = 'UNITTYPE_AIR')
+   OR (TeamName = 'City Attack Force' AND AiType = 'UNITTYPE_AIR_SIEGE');
 
-UPDATE OpTeamRequirements 
-SET MinNumber = 0, MaxNumber = 2 
-WHERE TeamName = 'City Attack Force' AND AiType = 'UNITTYPE_AIR_SIEGE';
+INSERT INTO OpTeamRequirements (TeamName, AiType, MinNumber, MaxNumber, MinPercentage, MaxPercentage) VALUES 
+('City Defense',      'UNITTYPE_AIR',       0, 3, 0.0, 1.0),
+('City Attack Force', 'UNITTYPE_AIR_SIEGE', 0, 2, 0.0, 1.0);
 
 -- 4.3 Запрещаем эскорт поселенцев бомбардировщиками, артиллерией и ОБР
 DELETE FROM OpTeamRequirements 
